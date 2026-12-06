@@ -1,10 +1,10 @@
 // A helper that keeps a copy of the page on the phone so it opens with no internet.
-const CACHE = "calm-canvas-v3";
+const CACHE = "calm-canvas-v4";
 
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      return cache.addAll(["./", "index.html", "manifest.json", "art.js", "mood.js"]);
+      return cache.addAll(["./", "index.html", "manifest.json", "art.js", "mood.js", "config.js"]);
     })
   );
   self.skipWaiting();
