@@ -16,20 +16,69 @@
     canvas.width = window.innerWidth;
     canvas.height = window.innerHeight;
 
+    // Part 1: the magic dice. Same starting number gives the same rolls.
+    function makeRandom(seed) {
+      let a = seed;
+      return function () {
+        a = (a * 16807) % 2147483647;
+        return a / 2147483647;
+      };
+    }
+
+    // Part 2: a short list of soft colours keeps every piece calm.
+    const colours = ["#a8dadc", "#8ecae6", "#cdb4db", "#bde0fe", "#ffd6a5"];
+
+    // Part 3: roll the dice to decide every circle, once per picture.
+    let seed = 42;
+    let circles = [];
+    function makePicture(seed) {
+      const random = makeRandom(seed);
+      circles = [];
+      for (let i = 0; i < 30; i++) {
+        circles.push({
+          x: random() * canvas.width,
+          y: random() * canvas.height,
+          size: 20 + random() * 60,
+          colour: colours[Math.floor(random() * colours.length)],
+          phase: random() * 6.28
+        });
+      }
+    }
+    makePicture(seed);
+
+    // Part 4: draw every circle, swaying gently, every frame.
     let t = 0;
     function draw() {
-      t = t + 0.03;
-      // ctx.fillStyle = "#0f2a3a";
-      // ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const x = canvas.width / 2 + Math.sin(t) * 150;
-      const y = canvas.height / 2;
-      ctx.beginPath();
-      ctx.arc(x, y, 50, 0, Math.PI * 2);
-      ctx.fillStyle = "#f2c14e";
-      ctx.fill();
+      t = t + 0.01;
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = "#0f2a3a";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.globalAlpha = 0.7;
+      for (const c of circles) {
+        const x = c.x + Math.sin(t + c.phase) * 20;
+        const y = c.y + Math.cos(t * 0.8 + c.phase) * 20;
+        ctx.beginPath();
+        ctx.arc(x, y, c.size, 0, Math.PI * 2);
+        ctx.fillStyle = c.colour;
+        ctx.fill();
+      }
+
+      // Part 6: show the seed so we can see the idea working.
+      ctx.globalAlpha = 0.8;
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "16px sans-serif";
+      ctx.fillText("seed " + seed, 16, 28);
+
       requestAnimationFrame(draw);
     }
     draw();
+
+    // Part 5: tap the screen for a new piece.
+    window.addEventListener("click", function () {
+      seed = Math.floor(Math.random() * 100000) + 1;
+      makePicture(seed);
+    });
   </script>
 </body>
 </html>
