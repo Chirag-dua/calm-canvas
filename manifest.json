@@ -1,0 +1,10 @@
+{
+  "name": "Calm Canvas",
+  "short_name": "Calm",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#0f2a3a",
+  "theme_color": "#0f2a3a"
+}
