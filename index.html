@@ -5,7 +5,7 @@
   <title>Calm Canvas</title>
   <style>
     html, body { margin: 0; height: 100%; background: #0f2a3a; }
-    canvas { display: block; width: 100%; height: 100%; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: manipulation;}
   </style>
 </head>
 <body>
@@ -91,7 +91,7 @@
     }
     draw();
 
-    window.addEventListener("click", function () {
+    canvas.addEventListener("pointerdown", function () {
       seed = Math.floor(Math.random() * 100000) + 1;
       makePicture(seed);
     });
