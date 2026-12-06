@@ -18,10 +18,10 @@
 
     let t = 0;
     function draw() {
-      t = t + 0.01;
+      t = t + 0.03;
       ctx.fillStyle = "#0f2a3a";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      const x = canvas.width / 2 + Math.sin(t) * 80;
+      const x = canvas.width / 2 + Math.sin(t) * 150;
       const y = canvas.height / 2;
       ctx.beginPath();
       ctx.arc(x, y, 50, 0, Math.PI * 2);
