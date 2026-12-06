@@ -1,17 +1,16 @@
 // A helper that keeps a copy of the page on the phone so it opens with no internet.
-const CACHE = "calm-canvas-v2";
+const CACHE = "calm-canvas-v3";
 
 self.addEventListener("install", function (event) {
   event.waitUntil(
     caches.open(CACHE).then(function (cache) {
-      return cache.addAll(["./", "index.html", "manifest.json"]);
+      return cache.addAll(["./", "index.html", "manifest.json", "art.js", "mood.js"]);
     })
   );
   self.skipWaiting();
 });
 
 self.addEventListener("activate", function (event) {
-  // Throw away old saved copies, then take control of open pages.
   event.waitUntil(
     caches.keys().then(function (names) {
       return Promise.all(names.filter(function (n) { return n !== CACHE; }).map(function (n) { return caches.delete(n); }));
@@ -32,7 +31,6 @@ self.addEventListener("fetch", function (event) {
         return response;
       })
       .catch(function () {
-        // No internet. For any page open, hand back the saved page, whatever the link looked like.
         if (event.request.mode === "navigate") {
           return caches.match("index.html").then(function (saved) {
             return saved || caches.match("./");
