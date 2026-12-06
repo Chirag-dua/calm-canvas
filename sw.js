@@ -1,5 +1,5 @@
 // A helper that keeps a copy of the page on the phone so it opens with no internet.
-const CACHE = "calm-canvas-v1";
+const CACHE = "calm-canvas-v2";
 
 self.addEventListener("install", function (event) {
   event.waitUntil(
@@ -11,7 +11,12 @@ self.addEventListener("install", function (event) {
 });
 
 self.addEventListener("activate", function (event) {
-  event.waitUntil(self.clients.claim());
+  // Throw away old saved copies, then take control of open pages.
+  event.waitUntil(
+    caches.keys().then(function (names) {
+      return Promise.all(names.filter(function (n) { return n !== CACHE; }).map(function (n) { return caches.delete(n); }));
+    }).then(function () { return self.clients.claim(); })
+  );
 });
 
 // Internet first, so your newest edits always show. If there is no internet, use the saved copy.
@@ -27,9 +32,13 @@ self.addEventListener("fetch", function (event) {
         return response;
       })
       .catch(function () {
-        return caches.match(key).then(function (saved) {
-          return saved || caches.match("index.html");
-        });
+        // No internet. For any page open, hand back the saved page, whatever the link looked like.
+        if (event.request.mode === "navigate") {
+          return caches.match("index.html").then(function (saved) {
+            return saved || caches.match("./");
+          });
+        }
+        return caches.match(key);
       })
   );
 });
