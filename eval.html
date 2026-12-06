@@ -8,63 +8,19 @@
     h1 { font-size: 22px; margin: 0 0 4px; }
     h2 { font-size: 17px; margin: 22px 0 6px; }
     p { margin: 4px 0; color: #cfe3ea; }
-    .row { padding: 8px 10px; margin: 6px 0; border-radius: 8px; background: #16384b; }
+    .row { padding: 8px 10px; margin: 6px 0; border-radius: 8px; background: #16384b; word-break: break-word; }
     .pass { border-left: 6px solid #6fcf97; }
     .fail { border-left: 6px solid #f26b3a; }
-    small { color: #9fc0cc; }
+    .small { color: #9fc0cc; font-size: 13px; }
   </style>
 </head>
 <body>
   <h1>Calm Canvas: eval</h1>
-  <p>Tests the picture-maker on 1000 seeds, on 3 screen sizes.</p>
+  <p>Tests the real picture-maker (art.js) and mood reader (mood.js) that the page uses.</p>
   <div id="out">Running...</div>
+  <script src="mood.js"></script>
+  <script src="art.js"></script>
   <script>
-    // Same picture-maker as index.html, copied here so we can test it.
-    function makeRandom(seed) {
-      let a = seed;
-      return function () {
-        a = (a * 16807) % 2147483647;
-        return a / 2147483647;
-      };
-    }
-    const colours = ["#a8dadc", "#8ecae6", "#cdb4db", "#bde0fe", "#ffd6a5"];
-    function makePicture(seed, W, H) {
-      const random = makeRandom(seed);
-      const count = Math.min(30, Math.max(12, Math.round((W * H) / 16000)));
-      const circles = [];
-      for (let i = 0; i < count; i++) {
-        circles.push({
-          x: random() * W,
-          y: random() * H,
-          size: 20 + random() * 60,
-          colour: colours[Math.floor(random() * colours.length)],
-          phase: random() * 6.28
-        });
-      }
-      return circles;
-    }
-
-    // The rules we wrote down for "calm". Each returns true if the picture passes.
-    // Coverage = how much of the screen the circles would fill if they never overlapped.
-    function coverage(circles, W, H) {
-      let area = 0;
-      for (const c of circles) area = area + Math.PI * c.size * c.size;
-      return area / (W * H);
-    }
-    const checks = [
-      { name: "Only soft palette colours", test: (c) => c.every((x) => colours.includes(x.colour)) },
-      { name: "Between 12 and 30 circles", test: (c) => c.length >= 12 && c.length <= 30 },
-      { name: "Circle sizes 20 to 80", test: (c) => c.every((x) => x.size >= 20 && x.size <= 80) },
-      { name: "Not too empty (coverage 30% or more)", test: (c, W, H) => coverage(c, W, H) >= 0.3 },
-      { name: "Not too busy (coverage 70% or less)", test: (c, W, H) => coverage(c, W, H) <= 0.7 }
-    ];
-    const screens = [
-      { name: "Small phone 320 x 568", W: 320, H: 568 },
-      { name: "Phone 390 x 844", W: 390, H: 844 },
-      { name: "Laptop 1200 x 800", W: 1200, H: 800 }
-    ];
-    const TOTAL = 1000;
-
     const out = document.getElementById("out");
     out.textContent = "";
     function add(parent, tag, text, cls) {
@@ -74,34 +30,115 @@
       parent.appendChild(el);
       return el;
     }
+    // Show one result line. Shows up to 5 examples of what failed.
+    function report(passed, total, name, examples) {
+      const ok = passed === total;
+      const row = add(out, "div", (ok ? "PASS " : "FAIL ") + passed + " of " + total + ": " + name, "row " + (ok ? "pass" : "fail"));
+      if (!ok && examples.length) add(row, "div", "e.g. " + examples.slice(0, 5).join(", "), "small");
+    }
+    const TOTAL = 1000;
+    const HEX = /^#[0-9a-f]{6}$/i;
 
-    // Check 0: the big promise. Same seed twice must give the exact same picture.
+    // 1. The big promise, for every mood.
     add(out, "h2", "The promise: same seed, same picture");
     let same = 0;
     const badSame = [];
-    for (let seed = 1; seed <= TOTAL; seed++) {
-      const a = JSON.stringify(makePicture(seed, 390, 844));
-      const b = JSON.stringify(makePicture(seed, 390, 844));
-      if (a === b) same++;
-      else badSame.push(seed);
+    for (const m of MOODS) {
+      for (let seed = 1; seed <= TOTAL; seed++) {
+        const a = JSON.stringify(buildCircles(seed, 390, 844, m));
+        const b = JSON.stringify(buildCircles(seed, 390, 844, m));
+        if (a === b) same++;
+        else badSame.push(m.name + " seed " + seed);
+      }
     }
-    const r0 = add(out, "div", "", "row " + (same === TOTAL ? "pass" : "fail"));
-    r0.textContent = (same === TOTAL ? "PASS " : "FAIL ") + same + " of " + TOTAL + ": identical on repeat";
+    report(same, MOODS.length * TOTAL, "identical on repeat, all moods", badSame);
 
-    // The calm rules, on each screen.
-    for (const s of screens) {
-      add(out, "h2", s.name);
-      for (const ch of checks) {
+    // 2. The mood recipes themselves.
+    add(out, "h2", "The mood recipes");
+    const recipeChecks = [
+      ["Every mood has 5 valid colours", (m) => m.colours.length === 5 && m.colours.every((c) => HEX.test(c))],
+      ["Every background is a valid colour", (m) => HEX.test(m.bg)],
+      ["Speed is between 0.002 and 0.015", (m) => m.speed >= 0.002 && m.speed <= 0.015],
+      ["Density is between 0.6 and 1.4", (m) => m.density >= 0.6 && m.density <= 1.4],
+      ["Every mood has some trigger words", (m) => m.words.length >= 3]
+    ];
+    for (const [name, test] of recipeChecks) {
+      const bad = MOODS.filter((m) => !test(m)).map((m) => m.name);
+      report(MOODS.length - bad.length, MOODS.length, name, bad);
+    }
+    const keys = new Set(MOODS.map((m) => m.key));
+    report(keys.size, MOODS.length, "Every mood has its own key", []);
+
+    // 3. Golden examples: what we expect for typed moods. FALLBACK means "could not read it".
+    add(out, "h2", "Golden examples");
+    const golden = [
+      ["rainy evening", "Rain"],
+      ["Sunrise", "Sunrise"],
+      ["RAIN!!!", "Rain"],
+      ["feeling like the ocean", "Ocean"],
+      ["diwali", "Sunset"],
+      ["I want to sleep", "Night"],
+      ["green garden", "Forest"],
+      ["rain forest", "Rain"],
+      ["   ", "FALLBACK"],
+      ["angry", "FALLBACK"],
+      ["<b>hi</b>", "FALLBACK"],
+      ["asdfgh", "FALLBACK"]
+    ];
+    for (const [typed, expected] of golden) {
+      const r = matchMood(typed);
+      const got = r.matched ? r.mood.name : "FALLBACK";
+      const ok = got === expected;
+      add(out, "div", (ok ? "PASS " : "FAIL ") + "“" + typed + "” gives " + got + (ok ? "" : " (expected " + expected + ")"), "row " + (ok ? "pass" : "fail"));
+    }
+    add(out, "p", "Tie rule: if two moods match equally, the one earlier in the list wins.", "small");
+
+    // 4. Fuzz: 2000 odd strings. We must always get a valid mood, and never crash.
+    add(out, "h2", "Odd inputs");
+    const letters = "abcdefghijklmnopqrstuvwxyz <>/&\"'0123456789!?é";
+    const rnd = makeRandom(12345);
+    let fine = 0;
+    const badFuzz = [];
+    for (let i = 0; i < 2000; i++) {
+      let s = "";
+      const len = Math.floor(rnd() * 80);
+      for (let j = 0; j < len; j++) s = s + letters[Math.floor(rnd() * letters.length)];
+      try {
+        const r = matchMood(s);
+        if (MOODS.includes(r.mood)) fine++;
+        else badFuzz.push(JSON.stringify(s.slice(0, 15)));
+      } catch (e) {
+        badFuzz.push("crash on " + JSON.stringify(s.slice(0, 15)));
+      }
+    }
+    report(fine, 2000, "random strings always give a valid mood", badFuzz);
+
+    // 5. The picture rules, on three screens, for all moods together.
+    function coverage(circles, W, H) {
+      let area = 0;
+      for (const c of circles) area = area + Math.PI * c.size * c.size;
+      return area / (W * H);
+    }
+    const checks = [
+      ["Only that mood's colours", (c, W, H, m) => c.every((x) => m.colours.includes(x.colour))],
+      ["Between 5 and 80 circles", (c) => c.length >= 5 && c.length <= 80],
+      ["Circle sizes 20 to 80", (c) => c.every((x) => x.size >= 20 && x.size <= 80)],
+      ["Not too empty (coverage 30% or more)", (c, W, H) => coverage(c, W, H) >= 0.3],
+      ["Not too busy (coverage 70% or less)", (c, W, H) => coverage(c, W, H) <= 0.7]
+    ];
+    const screens = [["Small phone 320 x 568", 320, 568], ["Phone 390 x 844", 390, 844], ["Laptop 1200 x 800", 1200, 800]];
+    for (const [sname, W, H] of screens) {
+      add(out, "h2", sname + " (" + MOODS.length + " moods x " + TOTAL + " seeds)");
+      for (const [cname, test] of checks) {
         let ok = 0;
         const bad = [];
-        for (let seed = 1; seed <= TOTAL; seed++) {
-          const circles = makePicture(seed, s.W, s.H);
-          if (ch.test(circles, s.W, s.H)) ok++;
-          else if (bad.length < 5) bad.push(seed);
+        for (const m of MOODS) {
+          for (let seed = 1; seed <= TOTAL; seed++) {
+            if (test(buildCircles(seed, W, H, m), W, H, m)) ok++;
+            else if (bad.length < 5) bad.push(m.name + " seed " + seed);
+          }
         }
-        const row = add(out, "div", "", "row " + (ok === TOTAL ? "pass" : "fail"));
-        row.textContent = (ok === TOTAL ? "PASS " : "FAIL ") + ok + " of " + TOTAL + ": " + ch.name;
-        if (bad.length) add(row, "div", "e.g. seeds " + bad.join(", "), "small");
+        report(ok, MOODS.length * TOTAL, cname, bad);
       }
     }
   </script>

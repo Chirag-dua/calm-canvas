@@ -13,53 +13,54 @@
     html, body { margin: 0; height: 100%; background: #0f2a3a; }
     canvas { display: block; width: 100%; height: 100%; touch-action: manipulation; }
     #info { position: fixed; left: 16px; top: calc(env(safe-area-inset-top, 0px) + 12px); font: 14px sans-serif; color: rgba(255, 255, 255, 0.75); pointer-events: none; }
+    #notice { position: fixed; left: 16px; right: 150px; top: calc(env(safe-area-inset-top, 0px) + 36px); font: 14px sans-serif; color: #fff; pointer-events: none; transition: opacity 1s; opacity: 0; }
     #full { position: fixed; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 6px); min-height: 44px; padding: 0 14px; font: 14px sans-serif; color: #fff; background: rgba(255, 255, 255, 0.14); border: 0; border-radius: 22px; display: none; }
-    #hint { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); text-align: center; font: 14px sans-serif; color: rgba(255, 255, 255, 0.8); pointer-events: none; transition: opacity 1s; }
+    #hint { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 72px); text-align: center; font: 14px sans-serif; color: rgba(255, 255, 255, 0.8); pointer-events: none; transition: opacity 1s; }
+    #moodform { position: fixed; left: 12px; right: 12px; bottom: calc(env(safe-area-inset-bottom, 0px) + 12px); display: flex; gap: 8px; }
+    #mood { flex: 1; min-height: 44px; padding: 0 16px; font: 16px sans-serif; color: #fff; background: rgba(255, 255, 255, 0.16); border: 0; border-radius: 22px; }
+    #mood::placeholder { color: rgba(255, 255, 255, 0.6); }
+    #go { min-height: 44px; padding: 0 18px; font: 16px sans-serif; color: #fff; background: rgba(255, 255, 255, 0.24); border: 0; border-radius: 22px; }
   </style>
 </head>
 <body>
   <canvas id="art"></canvas>
   <div id="info"></div>
+  <div id="notice"></div>
   <button id="full">Full screen</button>
   <div id="hint"></div>
+  <form id="moodform" autocomplete="off">
+    <input id="mood" type="text" maxlength="40" placeholder="How do you feel? e.g. rainy evening" aria-label="Your mood">
+    <button id="go" type="submit">Show</button>
+  </form>
+  <script src="mood.js"></script>
+  <script src="art.js"></script>
   <script>
     const canvas = document.getElementById("art");
     const ctx = canvas.getContext("2d");
     const info = document.getElementById("info");
+    const notice = document.getElementById("notice");
 
     let W = window.innerWidth;
     let H = window.innerHeight;
     const dpr = window.devicePixelRatio || 1;
 
-    function makeRandom(seed) {
-      let a = seed;
-      return function () {
-        a = (a * 16807) % 2147483647;
-        return a / 2147483647;
-      };
-    }
-
-    const colours = ["#a8dadc", "#8ecae6", "#cdb4db", "#bde0fe", "#ffd6a5"];
-
-    const fromLink = parseInt(new URLSearchParams(window.location.search).get("seed"), 10);
+    // The link can carry the seed and the mood, like ?seed=54&mood=ocean
+    const params = new URLSearchParams(window.location.search);
+    const fromLink = parseInt(params.get("seed"), 10);
     let seed = fromLink > 0 ? fromLink : Math.floor(Math.random() * 100000) + 1;
+    let current = MOODS.find(function (m) { return m.key === params.get("mood"); }) || MOODS[0];
+
     let circles = [];
-    function makePicture(seed) {
-      const random = makeRandom(seed);
-      const minCount = W < 400 ? 8 : 12;
-      const maxCount = W < 600 ? 30 : 70;
-      const count = Math.min(maxCount, Math.max(minCount, Math.round((W * H) / 16000)));
-      circles = [];
-      for (let i = 0; i < count; i++) {
-        circles.push({
-          x: random() * W,
-          y: random() * H,
-          size: 20 + random() * 60,
-          colour: colours[Math.floor(random() * colours.length)],
-          phase: random() * 6.28
-        });
-      }
+    function remake() {
+      circles = buildCircles(seed, W, H, current);
     }
+
+    function applyMood(m) {
+      current = m;
+      document.documentElement.style.backgroundColor = m.bg;
+      document.body.style.backgroundColor = m.bg;
+    }
+    applyMood(current);
 
     function resize() {
       W = window.innerWidth;
@@ -67,32 +68,32 @@
       canvas.width = W * dpr;
       canvas.height = H * dpr;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      makePicture(seed);
+      remake();
     }
     window.addEventListener("resize", resize);
     resize();
 
-    // Change 3: the info text is now a normal page element, not painted on the canvas.
     let shownAt = null;
     let offlineReady = false;
     function showInfo() {
-      let text = "seed " + seed;
+      let text = "seed " + seed + "  |  " + current.name;
       if (shownAt !== null) text = text + "  |  first picture " + shownAt + " ms";
       if (offlineReady) text = text + "  |  works offline";
       info.textContent = text;
     }
 
-    // Change 1: calm mode. Wipe only a little each frame, so old frames fade slowly.
+    function updateLink() {
+      try { history.replaceState(null, "", "?seed=" + seed + "&mood=" + current.key); } catch (e) {}
+    }
+
     const TRAIL = 0.12;
-    // Change 6: if the phone asks for less motion, move much slower.
     const slow = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const SPEED = slow ? 0.003 : 0.01;
 
     let t = 0;
     function draw() {
-      t = t + SPEED;
+      t = t + (slow ? 0.003 : current.speed);
       ctx.globalAlpha = TRAIL;
-      ctx.fillStyle = "#0f2a3a";
+      ctx.fillStyle = current.bg;
       ctx.fillRect(0, 0, W, H);
 
       ctx.globalAlpha = 0.7;
@@ -113,14 +114,43 @@
     }
     draw();
 
+    // Tap the picture: a new seed, same mood.
     canvas.addEventListener("pointerdown", function () {
       seed = Math.floor(Math.random() * 100000) + 1;
-      makePicture(seed);
-      try { history.replaceState(null, "", "?seed=" + seed); } catch (e) {}
+      remake();
+      updateLink();
       showInfo();
     });
 
-    // Change 2: full screen button. Only shown where the phone or browser allows it.
+    // The mood box. Your rule: show what was typed. If we can't read it, pick a calm mood and say so.
+    let noticeTimer = null;
+    function say(message) {
+      notice.textContent = message;
+      notice.style.opacity = "1";
+      clearTimeout(noticeTimer);
+      noticeTimer = setTimeout(function () { notice.style.opacity = "0"; }, 7000);
+    }
+    const form = document.getElementById("moodform");
+    const box = document.getElementById("mood");
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      const typed = box.value.trim().slice(0, 40);
+      const result = matchMood(typed);
+      applyMood(result.mood);
+      seed = Math.floor(Math.random() * 100000) + 1;
+      remake();
+      updateLink();
+      showInfo();
+      if (result.matched) {
+        say("“" + typed + "” looks like " + result.mood.name);
+      } else if (typed === "") {
+        say("Nothing typed, so here's a calm surprise: " + result.mood.name);
+      } else {
+        say("Couldn't read “" + typed + "”, so here's a calm surprise: " + result.mood.name);
+      }
+      box.blur();
+    });
+
     const fullButton = document.getElementById("full");
     const root = document.documentElement;
     if (root.requestFullscreen) {
@@ -137,7 +167,6 @@
       });
     }
 
-    // iPhone Safari cannot do the button above, so we show a hint instead, for a few seconds.
     const hint = document.getElementById("hint");
     const onIphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
     const installed = window.navigator.standalone === true;
@@ -146,10 +175,8 @@
       setTimeout(function () { hint.style.opacity = "0"; }, 8000);
     }
 
-    // Change 4: offline. A small helper file (sw.js) keeps a copy of the page on the phone.
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(function () {});
-      // Only say "works offline" once a saved copy of the page really exists on this phone.
       navigator.serviceWorker.ready.then(function () {
         return caches.match("index.html");
       }).then(function (saved) {
