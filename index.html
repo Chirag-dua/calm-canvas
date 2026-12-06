@@ -1,25 +1,36 @@
 <!DOCTYPE html>
 <html>
 <head>
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0f2a3a">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.json">
   <title>Calm Canvas</title>
   <style>
     html, body { margin: 0; height: 100%; background: #0f2a3a; }
-    canvas { display: block; width: 100%; height: 100%; touch-action: manipulation;}
+    canvas { display: block; width: 100%; height: 100%; touch-action: manipulation; }
+    #info { position: fixed; left: 16px; top: calc(env(safe-area-inset-top, 0px) + 12px); font: 14px sans-serif; color: rgba(255, 255, 255, 0.75); pointer-events: none; }
+    #full { position: fixed; right: 12px; top: calc(env(safe-area-inset-top, 0px) + 6px); min-height: 44px; padding: 0 14px; font: 14px sans-serif; color: #fff; background: rgba(255, 255, 255, 0.14); border: 0; border-radius: 22px; display: none; }
+    #hint { position: fixed; left: 16px; right: 16px; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); text-align: center; font: 14px sans-serif; color: rgba(255, 255, 255, 0.8); pointer-events: none; transition: opacity 1s; }
   </style>
 </head>
 <body>
   <canvas id="art"></canvas>
+  <div id="info"></div>
+  <button id="full">Full screen</button>
+  <div id="hint"></div>
   <script>
     const canvas = document.getElementById("art");
     const ctx = canvas.getContext("2d");
+    const info = document.getElementById("info");
 
-    // Part 1: one place that knows the screen size.
     let W = window.innerWidth;
     let H = window.innerHeight;
     const dpr = window.devicePixelRatio || 1;
 
-    // The magic dice from last lesson.
     function makeRandom(seed) {
       let a = seed;
       return function () {
@@ -30,12 +41,14 @@
 
     const colours = ["#a8dadc", "#8ecae6", "#cdb4db", "#bde0fe", "#ffd6a5"];
 
-    let seed = 42;
+    const fromLink = parseInt(new URLSearchParams(window.location.search).get("seed"), 10);
+    let seed = fromLink > 0 ? fromLink : Math.floor(Math.random() * 100000) + 1;
     let circles = [];
     function makePicture(seed) {
       const random = makeRandom(seed);
-      // Part 4: count comes from the screen size. About 20 on a phone.
-      const count = Math.min(30, Math.max(12, Math.round((W * H) / 16000)));
+      const minCount = W < 400 ? 8 : 12;
+      const maxCount = W < 600 ? 30 : 70;
+      const count = Math.min(maxCount, Math.max(minCount, Math.round((W * H) / 16000)));
       circles = [];
       for (let i = 0; i < count; i++) {
         circles.push({
@@ -48,7 +61,6 @@
       }
     }
 
-    // Part 2 and 3: crisp on phones, and refit when the screen changes.
     function resize() {
       W = window.innerWidth;
       H = window.innerHeight;
@@ -60,11 +72,26 @@
     window.addEventListener("resize", resize);
     resize();
 
-    let t = 0;
+    // Change 3: the info text is now a normal page element, not painted on the canvas.
     let shownAt = null;
+    let offlineReady = false;
+    function showInfo() {
+      let text = "seed " + seed;
+      if (shownAt !== null) text = text + "  |  first picture " + shownAt + " ms";
+      if (offlineReady) text = text + "  |  works offline";
+      info.textContent = text;
+    }
+
+    // Change 1: calm mode. Wipe only a little each frame, so old frames fade slowly.
+    const TRAIL = 0.12;
+    // Change 6: if the phone asks for less motion, move much slower.
+    const slow = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const SPEED = slow ? 0.003 : 0.01;
+
+    let t = 0;
     function draw() {
-      t = t + 0.01;
-      ctx.globalAlpha = 1;
+      t = t + SPEED;
+      ctx.globalAlpha = TRAIL;
       ctx.fillStyle = "#0f2a3a";
       ctx.fillRect(0, 0, W, H);
 
@@ -78,15 +105,10 @@
         ctx.fill();
       }
 
-      // Part 5: the speed meter. performance.now() counts from the moment you opened the link.
-      if (shownAt === null) shownAt = Math.round(performance.now());
-
-      ctx.globalAlpha = 0.8;
-      ctx.fillStyle = "#ffffff";
-      ctx.font = "16px sans-serif";
-      ctx.fillText("seed " + seed, 16, 28);
-      ctx.fillText("first picture " + shownAt + " ms", 16, 52);
-
+      if (shownAt === null) {
+        shownAt = Math.round(performance.now());
+        showInfo();
+      }
       requestAnimationFrame(draw);
     }
     draw();
@@ -94,7 +116,44 @@
     canvas.addEventListener("pointerdown", function () {
       seed = Math.floor(Math.random() * 100000) + 1;
       makePicture(seed);
+      try { history.replaceState(null, "", "?seed=" + seed); } catch (e) {}
+      showInfo();
     });
+
+    // Change 2: full screen button. Only shown where the phone or browser allows it.
+    const fullButton = document.getElementById("full");
+    const root = document.documentElement;
+    if (root.requestFullscreen) {
+      fullButton.style.display = "block";
+      fullButton.addEventListener("click", function () {
+        if (!document.fullscreenElement) {
+          root.requestFullscreen().catch(function () {});
+        } else {
+          document.exitFullscreen();
+        }
+      });
+      document.addEventListener("fullscreenchange", function () {
+        fullButton.textContent = document.fullscreenElement ? "Exit full screen" : "Full screen";
+      });
+    }
+
+    // iPhone Safari cannot do the button above, so we show a hint instead, for a few seconds.
+    const hint = document.getElementById("hint");
+    const onIphone = /iPhone|iPad|iPod/.test(navigator.userAgent);
+    const installed = window.navigator.standalone === true;
+    if (onIphone && !installed) {
+      hint.textContent = "For full screen: tap Share, then Add to Home Screen";
+      setTimeout(function () { hint.style.opacity = "0"; }, 8000);
+    }
+
+    // Change 4: offline. A small helper file (sw.js) keeps a copy of the page on the phone.
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("sw.js").catch(function () {});
+      navigator.serviceWorker.ready.then(function () {
+        offlineReady = true;
+        showInfo();
+      });
+    }
   </script>
 </body>
 </html>
