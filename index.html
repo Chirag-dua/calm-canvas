@@ -13,10 +13,13 @@
   <script>
     const canvas = document.getElementById("art");
     const ctx = canvas.getContext("2d");
-    canvas.width = window.innerWidth;
-    canvas.height = window.innerHeight;
 
-    // Part 1: the magic dice. Same starting number gives the same rolls.
+    // Part 1: one place that knows the screen size.
+    let W = window.innerWidth;
+    let H = window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+
+    // The magic dice from last lesson.
     function makeRandom(seed) {
       let a = seed;
       return function () {
@@ -25,34 +28,45 @@
       };
     }
 
-    // Part 2: a short list of soft colours keeps every piece calm.
     const colours = ["#a8dadc", "#8ecae6", "#cdb4db", "#bde0fe", "#ffd6a5"];
 
-    // Part 3: roll the dice to decide every circle, once per picture.
     let seed = 42;
     let circles = [];
     function makePicture(seed) {
       const random = makeRandom(seed);
+      // Part 4: count comes from the screen size. About 20 on a phone.
+      const count = Math.min(30, Math.max(12, Math.round((W * H) / 16000)));
       circles = [];
-      for (let i = 0; i < 30; i++) {
+      for (let i = 0; i < count; i++) {
         circles.push({
-          x: random() * canvas.width,
-          y: random() * canvas.height,
+          x: random() * W,
+          y: random() * H,
           size: 20 + random() * 60,
           colour: colours[Math.floor(random() * colours.length)],
           phase: random() * 6.28
         });
       }
     }
-    makePicture(seed);
 
-    // Part 4: draw every circle, swaying gently, every frame.
+    // Part 2 and 3: crisp on phones, and refit when the screen changes.
+    function resize() {
+      W = window.innerWidth;
+      H = window.innerHeight;
+      canvas.width = W * dpr;
+      canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      makePicture(seed);
+    }
+    window.addEventListener("resize", resize);
+    resize();
+
     let t = 0;
+    let shownAt = null;
     function draw() {
       t = t + 0.01;
       ctx.globalAlpha = 1;
       ctx.fillStyle = "#0f2a3a";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillRect(0, 0, W, H);
 
       ctx.globalAlpha = 0.7;
       for (const c of circles) {
@@ -64,17 +78,19 @@
         ctx.fill();
       }
 
-      // Part 6: show the seed so we can see the idea working.
+      // Part 5: the speed meter. performance.now() counts from the moment you opened the link.
+      if (shownAt === null) shownAt = Math.round(performance.now());
+
       ctx.globalAlpha = 0.8;
       ctx.fillStyle = "#ffffff";
       ctx.font = "16px sans-serif";
       ctx.fillText("seed " + seed, 16, 28);
+      ctx.fillText("first picture " + shownAt + " ms", 16, 52);
 
       requestAnimationFrame(draw);
     }
     draw();
 
-    // Part 5: tap the screen for a new piece.
     window.addEventListener("click", function () {
       seed = Math.floor(Math.random() * 100000) + 1;
       makePicture(seed);
