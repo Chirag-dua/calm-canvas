@@ -149,10 +149,15 @@
     // Change 4: offline. A small helper file (sw.js) keeps a copy of the page on the phone.
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("sw.js").catch(function () {});
+      // Only say "works offline" once a saved copy of the page really exists on this phone.
       navigator.serviceWorker.ready.then(function () {
-        offlineReady = true;
-        showInfo();
-      });
+        return caches.match("index.html");
+      }).then(function (saved) {
+        if (saved) {
+          offlineReady = true;
+          showInfo();
+        }
+      }).catch(function () {});
     }
   </script>
 </body>
