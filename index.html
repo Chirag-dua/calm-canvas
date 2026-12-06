@@ -32,6 +32,7 @@
     <input id="mood" type="text" maxlength="40" placeholder="How do you feel? e.g. rainy evening" aria-label="Your mood">
     <button id="go" type="submit">Show</button>
   </form>
+  <script src="config.js"></script>
   <script src="mood.js"></script>
   <script src="art.js"></script>
   <script>
@@ -122,7 +123,7 @@
       showInfo();
     });
 
-    // The mood box. Your rule: show what was typed. If we can't read it, pick a calm mood and say so.
+    // The mood box. Order: our own words first (instant, free). Then the AI, if we have a server. Then a calm surprise.
     let noticeTimer = null;
     function say(message) {
       notice.textContent = message;
@@ -130,25 +131,65 @@
       clearTimeout(noticeTimer);
       noticeTimer = setTimeout(function () { notice.style.opacity = "0"; }, 7000);
     }
+
+    // Ask the small server. Gives back a mood key, or null if anything goes wrong. Waits at most 3 seconds.
+    async function askAI(text) {
+      const controller = new AbortController();
+      const timer = setTimeout(function () { controller.abort(); }, 3000);
+      try {
+        const response = await fetch(MOOD_API, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ mood: text }),
+          signal: controller.signal
+        });
+        if (!response.ok) return null;
+        const data = await response.json();
+        return typeof data.key === "string" ? data.key : null;
+      } catch (e) {
+        return null;
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
     const form = document.getElementById("moodform");
     const box = document.getElementById("mood");
-    form.addEventListener("submit", function (event) {
+    let latest = 0;
+    form.addEventListener("submit", async function (event) {
       event.preventDefault();
+      const mine = ++latest;
       const typed = box.value.trim().slice(0, 40);
-      const result = matchMood(typed);
+      let result = matchMood(typed);
+      let byAI = false;
+      box.blur();
+
+      if (!result.matched && typed !== "" && MOOD_API !== "") {
+        say("Thinking about \u201C" + typed + "\u201D...");
+        const key = await askAI(typed);
+        if (mine !== latest) return;
+        // The checker on this side too: only keys we know are accepted.
+        const found = MOODS.find(function (m) { return m.key === key; });
+        if (found) {
+          result = { mood: found, matched: true };
+          byAI = true;
+        }
+      }
+
       applyMood(result.mood);
       seed = Math.floor(Math.random() * 100000) + 1;
       remake();
       updateLink();
       showInfo();
-      if (result.matched) {
-        say("“" + typed + "” looks like " + result.mood.name);
+      if (result.matched && byAI) {
+        say("AI read \u201C" + typed + "\u201D as " + result.mood.name);
+      } else if (result.matched) {
+        say("\u201C" + typed + "\u201D looks like " + result.mood.name);
       } else if (typed === "") {
         say("Nothing typed, so here's a calm surprise: " + result.mood.name);
       } else {
-        say("Couldn't read “" + typed + "”, so here's a calm surprise: " + result.mood.name);
+        say("Couldn't read \u201C" + typed + "\u201D, so here's a calm surprise: " + result.mood.name);
       }
-      box.blur();
     });
 
     const fullButton = document.getElementById("full");
