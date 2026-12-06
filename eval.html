@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Calm Canvas Eval</title>
+  <style>
+    body { font-family: sans-serif; background: #0f2a3a; color: #fff; margin: 0; padding: 16px; line-height: 1.5; }
+    h1 { font-size: 22px; margin: 0 0 4px; }
+    h2 { font-size: 17px; margin: 22px 0 6px; }
+    p { margin: 4px 0; color: #cfe3ea; }
+    .row { padding: 8px 10px; margin: 6px 0; border-radius: 8px; background: #16384b; }
+    .pass { border-left: 6px solid #6fcf97; }
+    .fail { border-left: 6px solid #f26b3a; }
+    small { color: #9fc0cc; }
+  </style>
+</head>
+<body>
+  <h1>Calm Canvas: eval</h1>
+  <p>Tests the picture-maker on 1000 seeds, on 3 screen sizes.</p>
+  <div id="out">Running...</div>
+  <script>
+    // Same picture-maker as index.html, copied here so we can test it.
+    function makeRandom(seed) {
+      let a = seed;
+      return function () {
+        a = (a * 16807) % 2147483647;
+        return a / 2147483647;
+      };
+    }
+    const colours = ["#a8dadc", "#8ecae6", "#cdb4db", "#bde0fe", "#ffd6a5"];
+    function makePicture(seed, W, H) {
+      const random = makeRandom(seed);
+      const count = Math.min(30, Math.max(12, Math.round((W * H) / 16000)));
+      const circles = [];
+      for (let i = 0; i < count; i++) {
+        circles.push({
+          x: random() * W,
+          y: random() * H,
+          size: 20 + random() * 60,
+          colour: colours[Math.floor(random() * colours.length)],
+          phase: random() * 6.28
+        });
+      }
+      return circles;
+    }
+
+    // The rules we wrote down for "calm". Each returns true if the picture passes.
+    // Coverage = how much of the screen the circles would fill if they never overlapped.
+    function coverage(circles, W, H) {
+      let area = 0;
+      for (const c of circles) area = area + Math.PI * c.size * c.size;
+      return area / (W * H);
+    }
+    const checks = [
+      { name: "Only soft palette colours", test: (c) => c.every((x) => colours.includes(x.colour)) },
+      { name: "Between 12 and 30 circles", test: (c) => c.length >= 12 && c.length <= 30 },
+      { name: "Circle sizes 20 to 80", test: (c) => c.every((x) => x.size >= 20 && x.size <= 80) },
+      { name: "Not too empty (coverage 30% or more)", test: (c, W, H) => coverage(c, W, H) >= 0.3 },
+      { name: "Not too busy (coverage 70% or less)", test: (c, W, H) => coverage(c, W, H) <= 0.7 }
+    ];
+    const screens = [
+      { name: "Small phone 320 x 568", W: 320, H: 568 },
+      { name: "Phone 390 x 844", W: 390, H: 844 },
+      { name: "Laptop 1200 x 800", W: 1200, H: 800 }
+    ];
+    const TOTAL = 1000;
+
+    const out = document.getElementById("out");
+    out.textContent = "";
+    function add(parent, tag, text, cls) {
+      const el = document.createElement(tag);
+      el.textContent = text;
+      if (cls) el.className = cls;
+      parent.appendChild(el);
+      return el;
+    }
+
+    // Check 0: the big promise. Same seed twice must give the exact same picture.
+    add(out, "h2", "The promise: same seed, same picture");
+    let same = 0;
+    const badSame = [];
+    for (let seed = 1; seed <= TOTAL; seed++) {
+      const a = JSON.stringify(makePicture(seed, 390, 844));
+      const b = JSON.stringify(makePicture(seed, 390, 844));
+      if (a === b) same++;
+      else badSame.push(seed);
+    }
+    const r0 = add(out, "div", "", "row " + (same === TOTAL ? "pass" : "fail"));
+    r0.textContent = (same === TOTAL ? "PASS " : "FAIL ") + same + " of " + TOTAL + ": identical on repeat";
+
+    // The calm rules, on each screen.
+    for (const s of screens) {
+      add(out, "h2", s.name);
+      for (const ch of checks) {
+        let ok = 0;
+        const bad = [];
+        for (let seed = 1; seed <= TOTAL; seed++) {
+          const circles = makePicture(seed, s.W, s.H);
+          if (ch.test(circles, s.W, s.H)) ok++;
+          else if (bad.length < 5) bad.push(seed);
+        }
+        const row = add(out, "div", "", "row " + (ok === TOTAL ? "pass" : "fail"));
+        row.textContent = (ok === TOTAL ? "PASS " : "FAIL ") + ok + " of " + TOTAL + ": " + ch.name;
+        if (bad.length) add(row, "div", "e.g. seeds " + bad.join(", "), "small");
+      }
+    }
+  </script>
+</body>
+</html>
